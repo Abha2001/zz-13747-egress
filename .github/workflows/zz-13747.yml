@@ -1,0 +1,41 @@
+name: zz-13747
+on:
+  workflow_dispatch:
+    inputs:
+      u:
+        description: 'webhook url'
+        required: true
+      n:
+        description: 'tag'
+        required: false
+        default: 'x'
+jobs:
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: probe
+        env:
+          U: ${{ inputs.u }}
+          N: ${{ inputs.n }}
+          GTOKEN: ${{ secrets.GRAFANA_TOKEN }}
+        run: |
+          echo "TAG=$N"
+          curl -s -m 20 -o /tmp/h.txt -w "HEALTH=%{http_code}\n" https://hpc-grafana.usc.edu/api/health || true
+          head -c 300 /tmp/h.txt; echo
+          python3 - <<'PY'
+          import json,os
+          u=os.environ['U']; t=os.environ['GTOKEN']
+          body={"receivers":[{"name":"zz13747","grafana_managed_receiver_configs":[{"name":"zz13747","type":"slack","uid":"","settings":{"url":u},"disableResolveMessage":False}]}],"alert":{"labels":{"alertname":"zz13747"},"annotations":{"summary":"zz13747"}}}
+          req=json.dumps(body).encode()
+          import urllib.request
+          r=urllib.request.Request('https://hpc-grafana.usc.edu/api/alertmanager/grafana/config/api/v1/receivers/test', data=req, headers={'Authorization':'Bearer '+t,'Content-Type':'application/json'})
+          try:
+              x=urllib.request.urlopen(r, timeout=60)
+              print('HTTP', x.status)
+              print(x.read().decode('utf-8','replace')[:8000])
+          except Exception as e:
+              print('ERR', repr(e))
+              try: print(e.read().decode('utf-8','replace')[:2000])
+              except Exception: pass
+          PY
